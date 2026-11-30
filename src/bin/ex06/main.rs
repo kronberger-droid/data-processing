@@ -9,6 +9,7 @@ use std::{
     f64::consts::TAU,
     fs::{self, File},
     io::{BufWriter, Write},
+    path::Path,
 };
 
 use anyhow::{Result, bail};
@@ -21,10 +22,11 @@ use rustfft::num_complex::Complex;
 #[cfg(test)]
 mod tests;
 
+/// Below full scale, so neither loudspeaker nor microphone clip.
 const AMPLITUDE: f64 = 0.9;
 const SECONDS: f64 = 5.0;
 
-/// Below full scale, so neither loudspeaker nor microphone clip.
+/// `wave`, a function of the time in seconds, sampled over `seconds`.
 fn sampled(seconds: f64, wave: impl Fn(f64) -> f64) -> Vec<f64> {
     (0..sound::samples(seconds))
         .map(|i| wave(i as f64 / RATE as f64))
@@ -113,12 +115,38 @@ fn write_spectrum(name: &str, signal: &[f64]) -> Result<()> {
     Ok(())
 }
 
+/// `name`, or `name_2`, `name_3`, ... if a recording of that name exists.
+/// A take cannot be repeated once the lab is left, so none is overwritten.
+fn free_name(name: &str) -> String {
+    (1..)
+        .map(|i| match i {
+            1 => name.to_string(),
+            _ => format!("{name}_{i}"),
+        })
+        .find(|n| !Path::new(&format!("data/sound/{n}.wav")).exists())
+        .expect("the range has no end")
+}
+
+fn rms(signal: &[f64]) -> f64 {
+    (signal.iter().map(|x| x * x).sum::<f64>() / signal.len() as f64).sqrt()
+}
+
+/// Keeps a recording and its spectrum, and prints how loud it was. After
+/// `play_and_record` the last quarter second is the room alone, so its level
+/// against the whole tells whether the signal stood out.
 fn save(name: &str, heard: &[f64]) -> Result<()> {
     fs::create_dir_all("data/sound")?;
+    let name = &free_name(name);
     sound::write_wav(format!("data/sound/{name}.wav"), heard)?;
     write_spectrum(name, heard)?;
     let peak = heard.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-    println!("{name}: {} samples, peal {peak:.3}", heard.len());
+    let tail = &heard[heard.len().saturating_sub(RATE as usize / 4)..];
+    println!(
+        "{name}: {:.1} s, peak {peak:.3}, rms {:.4}, last quarter second {:.4}",
+        heard.len() as f64 / RATE as f64,
+        rms(heard),
+        rms(tail)
+    );
     Ok(())
 }
 
@@ -137,7 +165,6 @@ fn main() -> anyhow::Result<()> {
             write_spectrum(name, &sound::read_wav(format!("data/sound/{name}.wav"))?)?
         }
         ["check"] => {
-            let rms = |s: &[f64]| (s.iter().map(|x| x * x).sum::<f64>() / s.len() as f64).sqrt();
             let second = RATE as usize;
 
             // Steady noise must stay steady. A suppressor fades it out.
@@ -150,12 +177,16 @@ fn main() -> anyhow::Result<()> {
             let level = |amplitude: f64| -> anyhow::Result<f64> {
                 let tone: Vec<f64> = sine(1000., 3.).iter().map(|x| amplitude * x).collect();
                 let heard = sound::play_and_record(&tone)?;
-                Ok(rms(&heard[second..2 * second]))
+                // The level of the tone alone, since the hum of a room can
+                // outweigh it in the rms. One second has bins of 1 Hz, so
+                // the tone sits around bin 1000.
+                let spectrum = power_spectrum(&heard[second..2 * second]);
+                Ok(spectrum[995..=1005].iter().sum::<f64>().sqrt())
             };
             println!("level ratio {:.2}, should be 4", level(0.8)? / level(0.2)?);
         }
         _ => bail!(
-            "usage: ex06 synth <kind> | play <kind> <name> | record <seconds> <name> | analyze <name>"
+            "usage: ex06 synth <kind> | play <kind> <name> | record <seconds> <name> | analyze <name> | check"
         ),
     }
     Ok(())
