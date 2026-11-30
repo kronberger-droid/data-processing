@@ -25,6 +25,13 @@ mod tests;
 /// Below full scale, so neither loudspeaker nor microphone clip.
 const AMPLITUDE: f64 = 0.9;
 const SECONDS: f64 = 5.0;
+/// The signals `signal` knows.
+const KINDS: [&str; 5] = ["sine", "square", "triangle", "ramp", "noise"];
+/// Rows of a spectrum reduced for plotting, since a plot cannot show more
+/// and one row per bin is 55 000 points for five seconds.
+const PLOT_ROWS: usize = 1000;
+/// How much of a signal `write_wave` keeps.
+const WAVE_SECONDS: f64 = 0.1;
 
 /// `wave`, a function of the time in seconds, sampled over `seconds`.
 fn sampled(seconds: f64, wave: impl Fn(f64) -> f64) -> Vec<f64> {
@@ -106,13 +113,51 @@ fn signal(kind: &str) -> anyhow::Result<Vec<f64>> {
     Ok(wave.iter().map(|x| AMPLITUDE * x).collect())
 }
 
+/// Writes the spectrum of `signal` twice: every bin to `out/ex06_<name>.dat`,
+/// for reading a frequency off a peak, and at most `PLOT_ROWS` rows to
+/// `out/ex06_<name>_plot.dat`, each the mean and the maximum over a run of
+/// neighbouring bins. The maximum keeps the lines of a tone at their height,
+/// the mean takes the scatter out of noise.
 fn write_spectrum(name: &str, signal: &[f64]) -> Result<()> {
     fs::create_dir_all("out")?;
+    let n = signal.len();
+    let spectrum = power_spectrum(signal);
+
     let mut file = BufWriter::new(File::create(format!("out/ex06_{name}.dat"))?);
-    for (bin, power) in power_spectrum(signal).iter().enumerate() {
-        writeln!(file, "{} {power:e}", bin_frequency(bin, signal.len()))?;
+    writeln!(file, "f p")?;
+    for (bin, power) in spectrum.iter().enumerate() {
+        writeln!(file, "{} {power:e}", bin_frequency(bin, n))?;
+    }
+
+    let run = spectrum.len().div_ceil(PLOT_ROWS);
+    let mut file = BufWriter::new(File::create(format!("out/ex06_{name}_plot.dat"))?);
+    writeln!(file, "f mean max")?;
+    for (i, bins) in spectrum.chunks(run).enumerate() {
+        let first = i * run;
+        let centre = (bin_frequency(first, n) + bin_frequency(first + bins.len() - 1, n)) / 2.;
+        let mean = bins.iter().sum::<f64>() / bins.len() as f64;
+        let max = bins.iter().copied().fold(0., f64::max);
+        writeln!(file, "{centre} {mean:e} {max:e}")?;
     }
     Ok(())
+}
+
+/// Writes the start of `signal` against the time to `out/ex06_<name>_wave.dat`.
+fn write_wave(name: &str, signal: &[f64]) -> Result<()> {
+    fs::create_dir_all("out")?;
+    let mut file = BufWriter::new(File::create(format!("out/ex06_{name}_wave.dat"))?);
+    writeln!(file, "t x")?;
+    for (i, x) in signal.iter().take(samples(WAVE_SECONDS)).enumerate() {
+        writeln!(file, "{} {x}", i as f64 / RATE as f64)?;
+    }
+    Ok(())
+}
+
+/// The spectrum and the start of a generated signal, no sound card involved.
+fn synth(kind: &str) -> Result<()> {
+    let wave = signal(kind)?;
+    write_wave(kind, &wave)?;
+    write_spectrum(kind, &wave)
 }
 
 /// `name`, or `name_2`, `name_3`, ... if a recording of that name exists.
@@ -154,8 +199,9 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        // The signal itself, no sound card involved.
-        ["synth", kind] => write_spectrum(kind, &signal(kind)?)?,
+        // The signals themselves, all of them or one.
+        ["synth"] => KINDS.iter().try_for_each(|kind| synth(kind))?,
+        ["synth", kind] => synth(kind)?,
         // Through loudspeaker, system and microphone.
         ["play", kind, name] => save(name, &sound::play_and_record(&signal(kind)?)?)?,
         // Microphone only, for the tuning forks.
@@ -186,7 +232,7 @@ fn main() -> anyhow::Result<()> {
             println!("level ratio {:.2}, should be 4", level(0.8)? / level(0.2)?);
         }
         _ => bail!(
-            "usage: ex06 synth <kind> | play <kind> <name> | record <seconds> <name> | analyze <name> | check"
+            "usage: ex06 synth [<kind>] | play <kind> <name> | record <seconds> <name> | analyze <name> | check"
         ),
     }
     Ok(())
