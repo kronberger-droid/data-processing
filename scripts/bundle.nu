@@ -10,13 +10,13 @@
 #   cd <dir>; ./bin/ex01
 
 const target = "x86_64-unknown-linux-musl"
-# Binaries whose output in `out/` feeds the plots.
-const producers = [ex03 ex04]
+# Binaries whose output in `out/` feeds the plots, each with its arguments.
+const producers = [[ex03] [ex04] [ex06 synth]]
 const sources = [Cargo.toml Cargo.lock src]
 
 def main [
     --out (-o): path = "submit" # folder to create, replaced if it exists
-    --no-run # reuse the data already in `out/` instead of rerunning ex03 and ex04
+    --no-run # reuse the data already in `out/` instead of rerunning the producers
 ] {
     let out = $out | path expand
     cd ($env.FILE_PWD | path dirname)
@@ -27,9 +27,9 @@ def main [
     let built = [target $target release] | path join
 
     if not $no_run {
-        for bin in $producers {
-            print $"running ($bin)"
-            ^($built | path join $bin)
+        for producer in $producers {
+            print $"running ($producer | str join ' ')"
+            ^($built | path join $producer.0) ...($producer | skip 1)
         }
     }
 
