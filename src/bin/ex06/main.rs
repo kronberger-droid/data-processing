@@ -32,6 +32,14 @@ const KINDS: [&str; 5] = ["sine", "square", "triangle", "ramp", "noise"];
 const PLOT_ROWS: usize = 1000;
 /// How much of a signal `write_wave` keeps.
 const WAVE_SECONDS: f64 = 0.1;
+/// How far to either side of its strongest line a spectrum is kept bin by
+/// bin, in Hz.
+const PEAK_HZ: f64 = 20.;
+/// Where the search for that line starts. Below it sits the hum of a room,
+/// which was the strongest line of every take in the lecture hall.
+const HUM_HZ: f64 = 100.;
+/// The time one row of an envelope covers, a few periods of a tuning fork.
+const ENVELOPE_SECONDS: f64 = 0.01;
 
 /// `wave`, a function of the time in seconds, sampled over `seconds`.
 fn sampled(seconds: f64, wave: impl Fn(f64) -> f64) -> Vec<f64> {
@@ -139,6 +147,76 @@ fn write_spectrum(name: &str, signal: &[f64]) -> Result<()> {
         let max = bins.iter().copied().fold(0., f64::max);
         writeln!(file, "{centre} {mean:e} {max:e}")?;
     }
+
+    // The reduced rows are too coarse to tell two tuning forks apart, so the
+    // surroundings of the strongest line are kept bin by bin as well.
+    let loudest = (0..spectrum.len())
+        .filter(|&bin| bin_frequency(bin, n) >= HUM_HZ)
+        .max_by(|&a, &b| spectrum[a].total_cmp(&spectrum[b]));
+    let mut file = BufWriter::new(File::create(format!("out/ex06_{name}_peak.dat"))?);
+    writeln!(file, "f p")?;
+    if let Some(loudest) = loudest {
+        let centre = bin_frequency(loudest, n);
+        for (bin, power) in spectrum.iter().enumerate() {
+            let frequency = bin_frequency(bin, n);
+            if (frequency - centre).abs() <= PEAK_HZ {
+                writeln!(file, "{frequency} {power:e}")?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Writes how loud `signal` is over time to `out/ex06_<name>_envelope.dat`,
+/// as the largest magnitude in each `ENVELOPE_SECONDS`. The beat of two
+/// tuning forks shows there and not in the spectrum.
+fn write_envelope(name: &str, signal: &[f64]) -> Result<()> {
+    fs::create_dir_all("out")?;
+    let mut file = BufWriter::new(File::create(format!("out/ex06_{name}_envelope.dat"))?);
+    writeln!(file, "t peak")?;
+    for (i, run) in signal.chunks(samples(ENVELOPE_SECONDS)).enumerate() {
+        let peak = run.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        writeln!(file, "{} {peak}", i as f64 * ENVELOPE_SECONDS)?;
+    }
+    Ok(())
+}
+
+/// Everything the plots read of one recording.
+fn analyze(name: &str, heard: &[f64]) -> Result<()> {
+    write_spectrum(name, heard)?;
+    write_envelope(name, heard)
+}
+
+/// The names of the recordings in `data/sound`, sorted. None if the folder
+/// is missing, which is the state before the first measurement.
+fn takes() -> Result<Vec<String>> {
+    let Ok(entries) = fs::read_dir("data/sound") else {
+        return Ok(Vec::new());
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == "wav")
+            && let Some(name) = path.file_stem().and_then(|s| s.to_str())
+        {
+            names.push(name.to_string());
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// Rebuilds all of `out/ex06_*` from the generators and from the recordings
+/// in `data/sound`, and lists those in `out/ex06_takes.dat`. `typst/ex06.typ`
+/// plots what the list names, since Typst cannot ask whether a file exists.
+fn data() -> Result<()> {
+    KINDS.iter().try_for_each(|kind| synth(kind))?;
+    let takes = takes()?;
+    for name in &takes {
+        analyze(name, &sound::read_wav(format!("data/sound/{name}.wav"))?)?;
+    }
+    let list: String = takes.iter().map(|name| format!("{name}\n")).collect();
+    fs::write("out/ex06_takes.dat", format!("name\n{list}"))?;
     Ok(())
 }
 
@@ -183,7 +261,7 @@ fn save(name: &str, heard: &[f64]) -> Result<()> {
     fs::create_dir_all("data/sound")?;
     let name = &free_name(name);
     sound::write_wav(format!("data/sound/{name}.wav"), heard)?;
-    write_spectrum(name, heard)?;
+    analyze(name, heard)?;
     let peak = heard.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
     let tail = &heard[heard.len().saturating_sub(RATE as usize / 4)..];
     println!(
@@ -207,9 +285,9 @@ fn main() -> anyhow::Result<()> {
         // Microphone only, for the tuning forks.
         ["record", seconds, name] => save(name, &sound::record(seconds.parse()?)?)?,
         // A recording made earlier or by a bare arecord.
-        ["analyze", name] => {
-            write_spectrum(name, &sound::read_wav(format!("data/sound/{name}.wav"))?)?
-        }
+        ["analyze", name] => analyze(name, &sound::read_wav(format!("data/sound/{name}.wav"))?)?,
+        // All the plots read, from the generators and from every recording.
+        ["data"] => data()?,
         ["check"] => {
             let second = RATE as usize;
 
@@ -232,7 +310,7 @@ fn main() -> anyhow::Result<()> {
             println!("level ratio {:.2}, should be 4", level(0.8)? / level(0.2)?);
         }
         _ => bail!(
-            "usage: ex06 synth [<kind>] | play <kind> <name> | record <seconds> <name> | analyze <name> | check"
+            "usage: ex06 synth [<kind>] | play <kind> <name> | record <seconds> <name> | analyze <name> | data | check"
         ),
     }
     Ok(())
