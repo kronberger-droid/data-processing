@@ -120,10 +120,21 @@
 // What the tube adds: its spectrum over that of the bare loudspeaker, which
 // takes the response of loudspeaker and microphone out. Nothing if no
 // `speaker` take answers to this one.
+//
+// Two takes rarely have the same length, so their rows stand for slightly
+// different frequencies: takes 0.125 s apart had drifted two rows, 24 Hz,
+// apart by 4 kHz. Each tube row is therefore divided by the speaker row
+// nearest to it in frequency, found from the even spacing of the rows.
 #let over-speaker(name) = {
   let reference = "speaker" + name.slice("tube".len())
   if reference in takes {
-    let pairs = read(name + "_plot").zip(read(reference + "_plot"))
+    let speaker = read(reference + "_plot")
+    let first = float(speaker.at(0).f)
+    let step = float(speaker.at(1).f) - first
+    let pairs = read(name + "_plot")
+      .map(tube => (tube, calc.round((float(tube.f) - first) / step)))
+      .filter(((tube, i)) => i >= 0 and i < speaker.len())
+      .map(((tube, i)) => (tube, speaker.at(int(i))))
     lq.plot(
       pairs.map(((tube, speaker)) => float(tube.f) / 1000),
       pairs.map(((tube, speaker)) => calc.max(float(tube.mean), tiny) / calc.max(float(speaker.mean), tiny)),
