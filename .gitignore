@@ -20,6 +20,7 @@ __pycache__/
 
 # Obsidian: settings and plugin settings are tracked, plugin code is not
 /.obsidian/workspace*.json
+/.obsidian/appearance.json
 /.obsidian/themes/
 /.obsidian/plugins/*/*
 !/.obsidian/plugins/*/data.json
