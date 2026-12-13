@@ -1,6 +1,11 @@
 //! The potential on a rectangular grid, with the cells an electrode holds fixed.
 
-use std::{fs, path::Path, str::FromStr};
+use std::{
+    fs,
+    ops::{Index, IndexMut},
+    path::Path,
+    str::FromStr,
+};
 
 use anyhow::{Context, Result, ensure};
 
@@ -23,6 +28,19 @@ impl Grid {
         fs::read_to_string(path)
             .with_context(|| format!("reading {}", path.display()))?
             .parse()
+    }
+}
+
+impl Index<(usize, usize)> for Grid {
+    type Output = f64;
+    fn index(&self, (i, j): (usize, usize)) -> &Self::Output {
+        &self.values[i * self.cols + j]
+    }
+}
+
+impl IndexMut<(usize, usize)> for Grid {
+    fn index_mut(&mut self, (i, j): (usize, usize)) -> &mut Self::Output {
+        &mut self.values[i * self.cols + j]
     }
 }
 
