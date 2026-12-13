@@ -1,13 +1,14 @@
 //! The potential on a rectangular grid, with the cells an electrode holds fixed.
 
 use std::{
+    collections::binary_heap::Iter,
     fs,
     ops::{Index, IndexMut},
     path::Path,
     str::FromStr,
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 #[cfg(test)]
 mod tests;
@@ -45,13 +46,37 @@ impl Grid {
         self.fixed[i * self.cols + j]
     }
 
+    /// Every `(i, j)`, row by row.
+    pub(crate) fn cells(&self) -> impl Iterator<Item = (usize, usize)> + use<> {
+        let (rows, cols) = (self.rows, self.cols);
+        (0..rows).flat_map(move |i| (0..cols).map(move |j| (i, j)))
+    }
+
+    /// The cells off the border, the only ones that can be free
+    pub(crate) fn interior(&self) -> impl Iterator<Item = (usize, usize)> + use<> {
+        let (rows, cols) = (self.rows, self.cols);
+        (1..rows - 1).flat_map(move |i| (1..cols - 1).map(move |j| (i, j)))
+    }
+
+    /// Mean of the four neighbours of an interior cell, the value ∇²φ = 0 asks for.
+    pub(crate) fn neighbour_mean(&self, (i, j): (usize, usize)) -> f64 {
+        0.25 * (self[(i - 1, j)] + self[(i + 1, j)] + self[(i, j - 1)] + self[(i, j + 1)])
+    }
+
     /// Fails unless every cell of the outer ring is fixed.
     ///
     /// The solver relies on this: a free cell then always has four
     /// neighbours in bounds, so the stencil needs no edge cases. Every
     /// layout in `data/laplace_daten/` satisfies it.
     fn ensure_border_fixed(&self) -> Result<()> {
-        todo!()
+        let on_border = |i, j| i == 0 || i == self.rows - 1 || j == 0 || j == self.cols - 1;
+        let bad = (0..self.rows)
+            .flat_map(|i| (0..self.cols).map(move |j| (i, j)))
+            .find(|&(i, j)| on_border(i, j) && !self.is_fixed((i, j)));
+        match bad {
+            Some((i, j)) => bail!("free cell on the border at {i} {j}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -86,24 +111,24 @@ impl FromStr for Grid {
         // TODO: reject a row whose cell count differs from `cols`; as is, a
         // ragged file loads and every later row comes out shifted.
         for (i, line) in s.lines().enumerate() {
+            let start = values.len();
             for (j, entry) in line.split_whitespace().enumerate() {
-                match entry.strip_prefix('*') {
-                    Some(v) => {
-                        let value = v
-                            .parse::<f64>()
-                            .with_context(|| format!("failed to parse at {i} {j}"))?;
-                        values.push(value);
-                        fixed.push(true);
-                    }
-                    None => {
-                        let value = entry
-                            .parse::<f64>()
-                            .with_context(|| format!("failed to parse at {i} {j}"))?;
-                        values.push(value);
-                        fixed.push(false);
-                    }
-                }
+                let (is_fixed, number) = match entry.strip_prefix('*') {
+                    Some(v) => (true, v),
+                    None => (false, entry),
+                };
+                values.push(
+                    number
+                        .parse::<f64>()
+                        .with_context(|| format!("failed to parse at {i} {j}"))?,
+                );
+                fixed.push(is_fixed);
             }
+            let n_cells = values.len() - start;
+            ensure!(
+                n_cells == cols,
+                "row {i} has {n_cells} cells but needs {cols}"
+            );
         }
 
         let rows = values.len() / cols;
