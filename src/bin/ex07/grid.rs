@@ -14,7 +14,9 @@ mod tests;
 
 /// Potential per cell, row major in one flat `Vec`. A cell written `*v` in
 /// the input is fixed at `v`, the rest are free.
-#[allow(dead_code)]
+///
+/// `Clone` so the ω scan can relax a fresh copy of the same layout per run.
+#[derive(Clone)]
 pub(crate) struct Grid {
     rows: usize,
     cols: usize,
@@ -23,11 +25,33 @@ pub(crate) struct Grid {
 }
 
 impl Grid {
-    fn from_file(path: impl AsRef<Path>) -> Result<Self> {
+    pub(crate) fn from_file(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         fs::read_to_string(path)
             .with_context(|| format!("reading {}", path.display()))?
             .parse()
+    }
+
+    pub(crate) fn rows(&self) -> usize {
+        self.rows
+    }
+
+    pub(crate) fn cols(&self) -> usize {
+        self.cols
+    }
+
+    /// Whether an electrode holds the cell at `(i, j)`, so relaxation leaves it alone.
+    pub(crate) fn is_fixed(&self, (i, j): (usize, usize)) -> bool {
+        self.fixed[i * self.cols + j]
+    }
+
+    /// Fails unless every cell of the outer ring is fixed.
+    ///
+    /// The solver relies on this: a free cell then always has four
+    /// neighbours in bounds, so the stencil needs no edge cases. Every
+    /// layout in `data/laplace_daten/` satisfies it.
+    fn ensure_border_fixed(&self) -> Result<()> {
+        todo!()
     }
 }
 
@@ -59,6 +83,8 @@ impl FromStr for Grid {
             .count();
         ensure!(cols > 0, "the first row has no cells");
 
+        // TODO: reject a row whose cell count differs from `cols`; as is, a
+        // ragged file loads and every later row comes out shifted.
         for (i, line) in s.lines().enumerate() {
             for (j, entry) in line.split_whitespace().enumerate() {
                 match entry.strip_prefix('*') {
@@ -82,11 +108,13 @@ impl FromStr for Grid {
 
         let rows = values.len() / cols;
 
-        Ok(Self {
+        let grid = Self {
             rows,
             cols,
             values,
             fixed,
-        })
+        };
+        grid.ensure_border_fixed()?;
+        Ok(grid)
     }
 }
