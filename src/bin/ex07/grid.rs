@@ -1,7 +1,6 @@
 //! The potential on a rectangular grid, with the cells an electrode holds fixed.
 
 use std::{
-    collections::binary_heap::Iter,
     fs,
     ops::{Index, IndexMut},
     path::Path,
@@ -70,8 +69,8 @@ impl Grid {
     /// layout in `data/laplace_daten/` satisfies it.
     fn ensure_border_fixed(&self) -> Result<()> {
         let on_border = |i, j| i == 0 || i == self.rows - 1 || j == 0 || j == self.cols - 1;
-        let bad = (0..self.rows)
-            .flat_map(|i| (0..self.cols).map(move |j| (i, j)))
+        let bad = self
+            .cells()
             .find(|&(i, j)| on_border(i, j) && !self.is_fixed((i, j)));
         match bad {
             Some((i, j)) => bail!("free cell on the border at {i} {j}"),
@@ -108,8 +107,6 @@ impl FromStr for Grid {
             .count();
         ensure!(cols > 0, "the first row has no cells");
 
-        // TODO: reject a row whose cell count differs from `cols`; as is, a
-        // ragged file loads and every later row comes out shifted.
         for (i, line) in s.lines().enumerate() {
             let start = values.len();
             for (j, entry) in line.split_whitespace().enumerate() {
