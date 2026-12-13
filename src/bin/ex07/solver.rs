@@ -36,9 +36,8 @@ pub(crate) fn relax(
     Err(anyhow!("did not converge in {max_sweeps} sweeps"))
 }
 
-/// One in-place sweep over the interior: each free cell moves by ω times
-/// its distance to the mean of its four neighbours, reading the neighbours
-/// this sweep already updated. Returns the largest |change| of any cell.
+/// One sweep, in place, so later cells already see this sweep's updates.
+/// Returns the largest |change| of any cell.
 fn sweep(grid: &mut Grid, omega: f64) -> f64 {
     let mut max_change: f64 = 0.;
     for (i, j) in grid.interior() {
@@ -70,7 +69,7 @@ pub(crate) fn scan_omega(
 }
 
 /// The optimal ω for an n × n square with a fixed border,
-/// 2 / (1 + sin(π / n)), to set the scan's minimum against.
+/// 2 / (1 + sin(π / n)).
 pub(crate) fn omega_theory(n: usize) -> f64 {
     2. / (1. + (PI / n as f64).sin())
 }

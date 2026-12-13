@@ -19,9 +19,8 @@ pub(crate) struct FieldPoint {
     pub(crate) ey: f64,
 }
 
-/// E at every interior cell:
-/// `ex = −(φ[i, j+1] − φ[i, j−1]) / 2h` and `ey` likewise along i.
-/// The border lacks a neighbour on its outer side and is left out.
+/// E at every free cell, `ex = −(φ[i, j+1] − φ[i, j−1]) / 2h` and `ey`
+/// likewise along i.
 pub(crate) fn e_field(grid: &Grid) -> Vec<FieldPoint> {
     grid.interior()
         .filter(|(i, j)| !grid.is_fixed((*i, *j)))

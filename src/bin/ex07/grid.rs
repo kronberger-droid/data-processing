@@ -14,8 +14,6 @@ mod tests;
 
 /// Potential per cell, row major in one flat `Vec`. A cell written `*v` in
 /// the input is fixed at `v`, the rest are free.
-///
-/// `Clone` so the ω scan can relax a fresh copy of the same layout per run.
 #[derive(Clone)]
 pub(crate) struct Grid {
     rows: usize,
@@ -40,7 +38,7 @@ impl Grid {
         self.cols
     }
 
-    /// Whether an electrode holds the cell at `(i, j)`, so relaxation leaves it alone.
+    /// Whether an electrode holds the cell at `(i, j)`.
     pub(crate) fn is_fixed(&self, (i, j): (usize, usize)) -> bool {
         self.fixed[i * self.cols + j]
     }
@@ -51,22 +49,19 @@ impl Grid {
         (0..rows).flat_map(move |i| (0..cols).map(move |j| (i, j)))
     }
 
-    /// The cells off the border, the only ones that can be free
+    /// The cells off the border.
     pub(crate) fn interior(&self) -> impl Iterator<Item = (usize, usize)> + use<> {
         let (rows, cols) = (self.rows, self.cols);
         (1..rows - 1).flat_map(move |i| (1..cols - 1).map(move |j| (i, j)))
     }
 
-    /// Mean of the four neighbours of an interior cell, the value ∇²φ = 0 asks for.
+    /// Mean of the four neighbours of an interior cell.
     pub(crate) fn neighbour_mean(&self, (i, j): (usize, usize)) -> f64 {
         0.25 * (self[(i - 1, j)] + self[(i + 1, j)] + self[(i, j - 1)] + self[(i, j + 1)])
     }
 
-    /// Fails unless every cell of the outer ring is fixed.
-    ///
-    /// The solver relies on this: a free cell then always has four
-    /// neighbours in bounds, so the stencil needs no edge cases. Every
-    /// layout in `data/laplace_daten/` satisfies it.
+    /// Fails unless every border cell is fixed, which the stencil relies on
+    /// to stay in bounds.
     fn ensure_border_fixed(&self) -> Result<()> {
         let on_border = |i, j| i == 0 || i == self.rows - 1 || j == 0 || j == self.cols - 1;
         let bad = self

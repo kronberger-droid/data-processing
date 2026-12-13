@@ -83,10 +83,8 @@ fn scan(path: &str) -> Result<f64> {
     Ok(best)
 }
 
-/// Everything `typst/ex07.typ` reads: every layout of [`LAYOUTS`] relaxed at
-/// the theoretical ω of its size, the scans of [`SCANNED`], and an index of
-/// each, `out/ex07_runs.dat` (`name omega sweeps`) and `out/ex07_scans.dat`
-/// (`name best theory`).
+/// Everything `typst/ex07.typ` reads: [`LAYOUTS`] relaxed at the theoretical
+/// ω of their size, the scans of [`SCANNED`], and an index of each.
 fn data() -> Result<()> {
     let path = |name: &str| format!("data/laplace_daten/{name}.dat");
 
@@ -128,8 +126,7 @@ fn create(stem: &str) -> Result<BufWriter<File>> {
 }
 
 /// `out/ex07_<name>_potential.dat`: φ in volts as a bare matrix, one grid
-/// row per line and no header, the 2-D array lilaq's `colormesh` and
-/// `contour` take. Positions follow from the indices and [`SPACING`].
+/// row per line.
 fn write_potential(name: &str, grid: &Grid) -> Result<()> {
     let mut file = create(&format!("{name}_potential"))?;
     for i in 0..grid.rows() {
