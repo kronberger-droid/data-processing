@@ -11,7 +11,7 @@
 
 const target = "x86_64-unknown-linux-musl"
 # Binaries whose output in `out/` feeds the plots, each with its arguments.
-const producers = [[ex03] [ex04] [ex06 data]]
+const producers = [[ex03] [ex04] [ex06 data] [ex07 data]]
 const sources = [Cargo.toml Cargo.lock src]
 
 def main [
@@ -38,6 +38,7 @@ def main [
     for item in $sources { cp -r $item $out }
     cp scripts/bundle-readme.md ($out | path join README.md)
     cp -r data/sudokus ($out | path join data)
+    cp -r data/laplace_daten ($out | path join data)
     # The recordings of ex06, there once the measurements are.
     if ("data/sound" | path exists) { cp -r data/sound ($out | path join data) }
     cp -r out $out
