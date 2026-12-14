@@ -1,5 +1,13 @@
 # data-processing
 
+Exercises of the data processing course, in Rust.
+
+- `src/bin/exNN`: one binary per exercise, with its tests beside it.
+- `src/lcg.rs`, `src/sound.rs`: the random number generator and the sound card access, shared between exercises.
+- `docs/`: one note per exercise on the method and what the results mean.
+- `typst/`: the plots, reading what the binaries write to `out/`.
+- `scripts/bundle.nu`: builds the hand-in folder `submit/` for the course server.
+
 ## Exercises
 
 Sheets are in `exercises/`.
