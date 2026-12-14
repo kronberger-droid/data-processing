@@ -159,7 +159,7 @@ fn round_trip_empty_matrix() {
 #[test]
 fn byte_layout() {
     // rows and cols as u64 little endian, then the entries row major as f64
-    // little endian. Drop this test if you pick a different format.
+    // little endian.
     let mut buf = Vec::new();
     mat(1, 2, &[1.5, -2.0]).write_to(&mut buf).unwrap();
 

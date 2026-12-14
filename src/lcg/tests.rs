@@ -136,8 +136,6 @@ fn uni_uses_high_bits() {
     assert_eq!(got, [0, 0, 1, 1, 1, 0, 1, 1]);
 }
 
-// The expected messages keep these from passing on a `todo!()` panic.
-
 #[test]
 #[should_panic(expected = "imax")]
 fn uni_rejects_imax_not_below_m() {
